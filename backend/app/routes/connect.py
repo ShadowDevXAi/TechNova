@@ -31,7 +31,7 @@ class ConversationIn(BaseModel):
 def public_member(doc: dict) -> dict:
     return {"id": str(doc["_id"]), "member_id": doc.get("member_id", ""),
             "name": doc.get("name", "TechNova member"), "role": doc.get("role", "Member"),
-            "team": doc.get("team", "Unassigned")}
+            "team": doc.get("team", "Unassigned"), "status": doc.get("status", "Active")}
 
 def public_message(doc: dict) -> dict:
     return {"id": str(doc["_id"]), "conversation_id": str(doc["conversation_id"]),
@@ -70,7 +70,7 @@ sockets = ConnectSocketManager()
 @router.get("/api/connect/members")
 async def connect_members(q: str = "", user: dict = Depends(get_current_user)):
     """Search active members only; never expose email, password or verification fields."""
-    query = {"status": "Active", "_id": {"$ne": user["_id"]},
+    query = {"status": {"$in": ["Active", "Pending"]}, "_id": {"$ne": user["_id"]},
              "connect_visibility": {"$ne": "hidden"}}
     term = q.strip()[:80]
     if term:
@@ -120,10 +120,10 @@ async def send_friend_request(data: FriendRequestIn, request: Request, user: dic
     reverse = await db.friend_requests.find_one({"sender_id": recipient, "recipient_id": sender, "status": "pending"})
     if reverse:
         await db.friend_requests.update_one({"_id": reverse["_id"]}, {"$set": {"status": "accepted", "responded_at": utcnow()}})
-        await db.friendships.update_one({"user_ids": pair}, {"$setOnInsert": {"user_ids": pair, "created_at": utcnow()}}, upsert=True)
+        await db.friendships.update_one({"pair_key": "|".join(pair)}, {"$setOnInsert": {"user_ids": pair, "pair_key": "|".join(pair), "created_at": utcnow()}}, upsert=True)
         return {"ok": True, "accepted_existing_request": True}
     await db.friend_requests.insert_one({"sender_id": sender, "recipient_id": recipient, "status": "pending", "created_at": utcnow()})
-    await create_notification(target, "New friend request", f'{user.get("name", "A member")} sent you a TechNova friend request.', "friend_request")
+    await db.notifications.insert_one({"user_id": target["_id"], "type": "friend_request", "title": "New friend request", "message": user.get("name", "A member") + " sent you a TechNova friend request.", "read_at": None, "created_at": utcnow()})
     await audit(user, "connect_friend_request_sent", recipient, {}, request)
     return {"ok": True}
 
@@ -145,7 +145,7 @@ async def respond_friend_request(request_id: str, action: str, request: Request,
 @router.delete("/api/connect/friends/{member_id}")
 async def remove_friend(member_id: str, request: Request, user: dict = Depends(get_current_user)):
     uid, other = str(user["_id"]), str(oid(member_id))
-    await db.friendships.delete_one({"user_ids": sorted([uid, other])})
+    await db.friendships.delete_one({"pair_key": "|".join(sorted([uid, other]))})
     await audit(user, "connect_friend_removed", other, {}, request)
     return {"ok": True}
 
@@ -186,7 +186,7 @@ async def create_group(data: GroupCreateIn, request: Request, user: dict = Depen
     await db.connect_groups.update_one({"_id": result.inserted_id}, {"$set": {"conversation_id": str(conv.inserted_id)}})
     for target in docs:
         if str(target["_id"]) != uid:
-            await create_notification(target, "Added to a TechNova group", f'{user.get("name", "A member")} added you to {doc["name"]}.', "group_invite")
+            await db.notifications.insert_one({"user_id": target["_id"], "type": "group_invite", "title": "Added to a TechNova group", "message": user.get("name", "A member") + " added you to " + doc["name"] + ".", "read_at": None, "created_at": utcnow()})
     await audit(user, "connect_group_created", str(result.inserted_id), {"member_count": len(ids)}, request)
     return {"id": str(result.inserted_id), "name": doc["name"], "conversation_id": str(conv.inserted_id)}
 
@@ -206,7 +206,7 @@ async def add_group_member(group_id: str, data: GroupMemberIn, request: Request,
         raise HTTPException(403, "This member cannot be added")
     await db.connect_groups.update_one({"_id": group["_id"]}, {"$addToSet": {"member_ids": target_id}, "$set": {"updated_at": utcnow()}})
     await db.conversations.update_one({"_id": oid(group["conversation_id"])}, {"$addToSet": {"participants": target_id}})
-    await create_notification(target, "Group invitation", f'You were added to {group["name"]}.', "group_invite")
+    await db.notifications.insert_one({"user_id": target["_id"], "type": "group_invite", "title": "Group invitation", "message": "You were added to " + group["name"] + ".", "read_at": None, "created_at": utcnow()})
     await audit(user, "connect_group_member_added", group_id, {"member_id": target_id}, request)
     return {"ok": True}
 
@@ -242,10 +242,11 @@ async def start_conversation(data: ConversationIn, request: Request, user: dict 
     if await db.user_blocks.find_one({"$or": [{"blocker_id": uid, "blocked_id": other}, {"blocker_id": other, "blocked_id": uid}]}):
         raise HTTPException(403, "This conversation is unavailable")
     participants = sorted([uid, other])
-    existing = await db.conversations.find_one({"type": "direct", "participants": participants})
+    pair_key = "|".join(participants)
+    existing = await db.conversations.find_one({"type": "direct", "participant_pair": pair_key})
     if existing:
         return {"id": str(existing["_id"])}
-    doc = {"type": "direct", "participants": participants, "created_by": uid, "created_at": utcnow(), "updated_at": utcnow()}
+    doc = {"type": "direct", "participants": participants, "participant_pair": pair_key, "created_by": uid, "created_at": utcnow(), "updated_at": utcnow()}
     try:
         result = await db.conversations.insert_one(doc)
     except DuplicateKeyError:
@@ -296,7 +297,7 @@ async def send_message(conversation_id: str, data: MessageIn, request: Request, 
             await sockets.send_user(recipient_id, event)
             recipient = await db.users.find_one({"_id": oid(recipient_id), "status": "Active"})
             if recipient:
-                await create_notification(recipient, "New TechNova message", f'{user.get("name", "A member")} sent you a message.', "chat_message")
+                await db.notifications.insert_one({"user_id": recipient["_id"], "type": "chat_message", "title": "New TechNova message", "message": user.get("name", "A member") + " sent you a message.", "read_at": None, "created_at": now})
     return public_message({"_id": result.inserted_id, **doc})
 
 @router.websocket("/api/connect/ws")
