@@ -107,6 +107,7 @@ async def ensure_indexes():
     # TechNova Connect indexes: idempotent friendships, direct conversations and message history.
     await db.friend_requests.create_index([("recipient_id", 1), ("status", 1), ("created_at", -1)])
     await db.friend_requests.create_index([("sender_id", 1), ("recipient_id", 1), ("status", 1)])
+    await db.friend_requests.create_index([("sender_id", 1), ("recipient_id", 1)], unique=True, partialFilterExpression={"status": "pending"})
     await db.friendships.create_index("pair_key", unique=True)
     await db.connect_groups.create_index([("member_ids", 1), ("updated_at", -1)])
     await db.conversations.create_index([("participants", 1), ("updated_at", -1)])
