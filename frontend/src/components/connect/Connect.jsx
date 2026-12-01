@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { api, API_BASE } from "../api/client.js";
+import { api, API_BASE } from "../../api/client.js";
 import { Search, Users, UserPlus, MessageCircle, Send, Plus, RefreshCw, Shield, X } from "lucide-react";
 import "./Connect.css";
 
@@ -157,11 +157,11 @@ export default function Connect({ token, user }) {
         </div>
       </div>}
       {tab === "discover" && <div className="connect-panel"><div className="connect-search"><Search size={17}/><input value={query} onChange={(e) => searchMembers(e.target.value)} placeholder="Search by name, member ID or team..." /></div><div className="connect-member-grid">
-        {members.map((member) => <article className="connect-member-card" key={member.id}><span className="connect-avatar large">{member.name.slice(0,1).toUpperCase()}</span><div className="connect-member-info"><b>{member.name}</b><small>{member.member_id} · {member.role}</small><small>{member.team}</small></div><div className="connect-member-actions"><button onClick={() => startChat(member)} disabled={busy}><MessageCircle size={15}/> Message</button><button className="subtle" onClick={() => sendFriend(member)} disabled={busy}><UserPlus size={15}/> Add friend</button></div></article>)}
+        {members.map((member) => <article className="connect-member-card" key={member.id}><span className="connect-avatar large">{member.name.slice(0,1).toUpperCase()}</span><div className="connect-member-info"><b>{member.name}</b><small>{member.member_id} · {member.role}</small><small>{member.team} · {member.status}</small></div><div className="connect-member-actions">{member.status === "Active" ? <><button onClick={() => startChat(member)} disabled={busy}><MessageCircle size={15}/> Message</button><button className="subtle" onClick={() => sendFriend(member)} disabled={busy}><UserPlus size={15}/> Add friend</button></> : <small>Messaging unlocks after account approval.</small>}</div></article>)}
         {!members.length && <p className="connect-empty">No visible active members found.</p>}
       </div></div>}
       {tab === "friends" && <div className="connect-panel"><h2>Your friends</h2><div className="connect-member-grid">
-        {friends.map((member) => <article className="connect-member-card" key={member.id}><span className="connect-avatar large">{member.name.slice(0,1).toUpperCase()}</span><div className="connect-member-info"><b>{member.name}</b><small>{member.member_id} · {member.role}</small><small>{member.team}</small></div><button onClick={() => startChat(member)}><MessageCircle size={15}/> Message</button></article>)}
+        {friends.map((member) => <article className="connect-member-card" key={member.id}><span className="connect-avatar large">{member.name.slice(0,1).toUpperCase()}</span><div className="connect-member-info"><b>{member.name}</b><small>{member.member_id} · {member.role}</small><small>{member.team}</small></div><button onClick={() => startChat(member)} disabled={member.status !== "Active"}><MessageCircle size={15}/> Message</button></article>)}
         {!friends.length && <p className="connect-empty">Your accepted friends will appear here.</p>}
       </div></div>}
       {tab === "requests" && <div className="connect-panel"><h2>Incoming requests</h2>{requests.incoming.map((item) => <div className="connect-request" key={item.id}><div><b>{item.member?.name || "TechNova member"}</b><small>{item.member?.member_id} · {item.member?.team}</small></div><button onClick={() => respond(item.id,"accept")}>Accept</button><button className="subtle" onClick={() => respond(item.id,"reject")}>Decline</button></div>)}{!requests.incoming.length && <p className="connect-empty">No pending friend requests.</p>}<h2 className="connect-subheading">Sent requests</h2>{requests.outgoing.map((item) => <div className="connect-request" key={item.id}><div><b>{item.member?.name || "TechNova member"}</b><small>Request pending</small></div></div>)}</div>}
