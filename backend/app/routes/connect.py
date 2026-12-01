@@ -1,8 +1,6 @@
 """TechNova Connect: member discovery, friendships, private chat and groups."""
-from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
-from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
 from ..core import db, get_current_user, oid, utcnow, audit
 from ..security import decode_access_token
