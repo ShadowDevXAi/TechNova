@@ -13,10 +13,12 @@ import {
   Bell,
   Code2,
   Trophy,
+  MessageCircle,
 } from "lucide-react";
 
 export const links = [
   ["Overview", LayoutDashboard],
+  ["Connect", MessageCircle],
   ["Club Hub", Code2],
   ["Members", Users],
   ["Tasks & Projects", ClipboardList],
