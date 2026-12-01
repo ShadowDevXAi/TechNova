@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import TechNovaHub from "./TechNovaHub";
+import Connect from "./components/connect/Connect.jsx";
 import PushNotificationSettings from "./components/PushNotificationSettings.jsx";
 import TwoFactorSettings from "./components/TwoFactorSettings.jsx";
 import StorageSettings from "./components/StorageSettings.jsx";
@@ -1011,7 +1012,7 @@ function App() {
           </div>
         </div>
         <label className="navlabel">WORKSPACE</label>
-        {links.slice(0, 5).map(([n, I]) => (
+        {links.slice(0, 6).map(([n, I]) => (
           <button
             className={"nav " + (page === n ? "chosen" : "")}
             key={n}
@@ -1025,7 +1026,7 @@ function App() {
           </button>
         ))}
         <label className="navlabel">MANAGE</label>
-        {links.slice(5).filter(([n]) => n !== "Verification" || isAdmin).map(([n, I]) => (
+        {links.slice(6).filter(([n]) => n !== "Verification" || isAdmin).map(([n, I]) => (
           <button
             className={"nav " + (page === n ? "chosen" : "")}
             key={n}
@@ -1121,6 +1122,7 @@ function App() {
           )}
 
           {page === "Club Hub" && <TechNovaHub token={token} user={user} />}
+          {page === "Connect" && <Connect token={token} user={user} />}
 
           {page === "Overview" && (
             <>
