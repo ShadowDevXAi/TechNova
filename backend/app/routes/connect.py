@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSo
 from pydantic import BaseModel, Field
 from bson import ObjectId
 from pymongo.errors import DuplicateKeyError
-from ..core import db, get_current_user, oid, utcnow, audit, create_notification
+from ..core import db, get_current_user, oid, utcnow, audit
 from ..security import decode_access_token
 
 router = APIRouter()
@@ -138,7 +138,7 @@ async def respond_friend_request(request_id: str, action: str, request: Request,
     await db.friend_requests.update_one({"_id": row["_id"], "status": "pending"}, {"$set": {"status": status, "responded_at": utcnow()}})
     if action == "accept":
         pair = sorted([row["sender_id"], row["recipient_id"]])
-        await db.friendships.update_one({"user_ids": pair}, {"$setOnInsert": {"user_ids": pair, "created_at": utcnow()}}, upsert=True)
+        await db.friendships.update_one({"pair_key": "|".join(pair)}, {"$setOnInsert": {"user_ids": pair, "pair_key": "|".join(pair), "created_at": utcnow()}}, upsert=True)
     await audit(user, f"connect_friend_request_{status}", request_id, {}, request)
     return {"ok": True, "status": status}
 
@@ -156,7 +156,7 @@ async def block_member(member_id: str, request: Request, user: dict = Depends(ge
         raise HTTPException(400, "You cannot block yourself")
     await db.user_blocks.update_one({"blocker_id": uid, "blocked_id": other},
         {"$setOnInsert": {"blocker_id": uid, "blocked_id": other, "created_at": utcnow()}}, upsert=True)
-    await db.friendships.delete_one({"user_ids": sorted([uid, other])})
+    await db.friendships.delete_one({"pair_key": "|".join(sorted([uid, other]))})
     await audit(user, "connect_member_blocked", other, {}, request)
     return {"ok": True}
 
@@ -250,7 +250,7 @@ async def start_conversation(data: ConversationIn, request: Request, user: dict 
     try:
         result = await db.conversations.insert_one(doc)
     except DuplicateKeyError:
-        existing = await db.conversations.find_one({"type": "direct", "participants": participants})
+        existing = await db.conversations.find_one({"type": "direct", "participant_pair": pair_key})
         if not existing:
             raise HTTPException(409, "Could not start conversation; retry")
         return {"id": str(existing["_id"])}
