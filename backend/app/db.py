@@ -103,3 +103,14 @@ async def ensure_indexes():
     await db.task_comments.create_index([("task_id", 1), ("created_at", 1)])
     await db.attachments.create_index([("task_id", 1), ("created_at", -1)])
     await db.telegram_jobs.create_index([("status", 1), ("created_at", 1)])
+
+    # TechNova Connect indexes: idempotent friendships, direct conversations and message history.
+    await db.friend_requests.create_index([("recipient_id", 1), ("status", 1), ("created_at", -1)])
+    await db.friend_requests.create_index([("sender_id", 1), ("recipient_id", 1), ("status", 1)])
+    await db.friendships.create_index("user_ids", unique=True)
+    await db.connect_groups.create_index([("member_ids", 1), ("updated_at", -1)])
+    await db.conversations.create_index([("participants", 1), ("updated_at", -1)])
+    await db.conversations.create_index([("type", 1), ("participants", 1)], unique=True, partialFilterExpression={"type": "direct"})
+    await db.messages.create_index([("conversation_id", 1), ("created_at", -1)])
+    await db.user_blocks.create_index([("blocker_id", 1), ("blocked_id", 1)], unique=True)
+    await db.message_reports.create_index([("status", 1), ("created_at", -1)])
