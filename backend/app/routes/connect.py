@@ -2,7 +2,8 @@
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 from pymongo.errors import DuplicateKeyError
-from ..core import db, get_current_user, oid, utcnow, audit
+import re
+from ..core import db, get_current_user, oid, utcnow, audit, limiter
 from ..security import decode_access_token
 
 router = APIRouter()
@@ -72,7 +73,7 @@ async def connect_members(q: str = "", user: dict = Depends(get_current_user)):
              "connect_visibility": {"$ne": "hidden"}}
     term = q.strip()[:80]
     if term:
-        query["$or"] = [{"name": {"$regex": term, "$options": "i"}},
+        query["$or"] = [{"name": {"$regex": re.escape(term), "$options": "i"}},
                         {"member_id": {"$regex": term, "$options": "i"}},
                         {"team": {"$regex": term, "$options": "i"}}]
     docs = await db.users.find(query).sort("name", 1).limit(50).to_list(50)
@@ -98,6 +99,7 @@ async def connect_requests(user: dict = Depends(get_current_user)):
             "outgoing": [{ "id": str(x["_id"]), "member": people.get(x["recipient_id"]) } for x in outgoing]}
 
 @router.post("/api/connect/friends/request", status_code=201)
+@limiter.limit("20/minute")
 async def send_friend_request(data: FriendRequestIn, request: Request, user: dict = Depends(get_current_user)):
     sender, recipient = str(user["_id"]), data.recipient_id
     if sender == recipient:
@@ -273,6 +275,7 @@ async def get_messages(conversation_id: str, before: str = "", limit: int = 50, 
     return [public_message(x) for x in reversed(docs)]
 
 @router.post("/api/connect/conversations/{conversation_id}/messages", status_code=201)
+@limiter.limit("40/minute")
 async def send_message(conversation_id: str, data: MessageIn, request: Request, user: dict = Depends(get_current_user)):
     uid = str(user["_id"])
     conv = await db.conversations.find_one({"_id": oid(conversation_id)})
